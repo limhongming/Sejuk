@@ -13,31 +13,41 @@ export const useAuth = () => {
     if (!authEnabled || !supabase) return undefined
     let active = true
     let sessionRequest = 0
+    let acceptedUserId = null
 
-    const applySession = async (nextSession) => {
+    const applySession = async (nextSession, event = 'SESSION_CHANGED') => {
       if (!active) return
       const requestId = ++sessionRequest
-      setSession(nextSession)
       if (!nextSession) {
+        acceptedUserId = null
+        setSession(null)
         setProfile(null)
         setLoading(false)
         return
       }
 
+      if (acceptedUserId === nextSession.user.id && ['SIGNED_IN', 'TOKEN_REFRESHED'].includes(event)) {
+        setSession(nextSession)
+        setLoading(false)
+        return
+      }
+
       setLoading(true)
-      const { data } = await retryFutureJwt(
+      const profileResult = await retryFutureJwt(
         () => supabase.from('profiles').select('role, technician_id').eq('id', nextSession.user.id).maybeSingle(),
         { shouldContinue: () => active && requestId === sessionRequest },
       )
       if (active && requestId === sessionRequest) {
-        setProfile(data || null)
+        if (!profileResult.error && profileResult.data) acceptedUserId = nextSession.user.id
+        setProfile(profileResult.data || null)
+        setSession(nextSession)
         setLoading(false)
       }
     }
 
-    supabase.auth.getSession().then(({ data }) => applySession(data.session))
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, nextSession) => {
-      window.setTimeout(() => { void applySession(nextSession) }, 0)
+    supabase.auth.getSession().then(({ data }) => applySession(data.session, 'INITIAL_SESSION'))
+    const { data: listener } = supabase.auth.onAuthStateChange((event, nextSession) => {
+      window.setTimeout(() => { void applySession(nextSession, event) }, 0)
     })
     return () => {
       active = false

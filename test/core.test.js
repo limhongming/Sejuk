@@ -8,7 +8,7 @@ import { DEMO_ACCOUNTS } from '../scripts/seed-auth.mjs'
 import { answerLocalOperationsQuestion } from '../src/lib/ai.js'
 import { mergeExtractedDocumentFields } from '../src/lib/document.js'
 import { addDateOnlyDays, isInstantInRange, isMytDateOverdue, mytDateAtTime, mytDateKey, mytDateRange, mytGreeting, mytPeriodRange } from '../src/lib/myt.js'
-import { isFutureJwtError, retryFutureJwt } from '../src/lib/retry.js'
+import { isFutureJwtError, isJwtAuthError, retryFutureJwt, retryJwtOperation } from '../src/lib/retry.js'
 import { buildWorkflowAlerts } from '../src/lib/supervisor.js'
 import { buildWhatsAppUrl, isValidPhone, normalizePhone } from '../src/lib/whatsapp.js'
 
@@ -71,6 +71,56 @@ test('retries only transient future-JWT query failures', async () => {
   attempts = 0
   await retryFutureJwt(async () => { attempts += 1; return { error: { message: 'permission denied' } } }, { sleep: async () => {} })
   assert.equal(attempts, 1)
+})
+
+test('refreshes an expired JWT once before retrying the operation', async () => {
+  let attempts = 0
+  let refreshes = 0
+  const result = await retryJwtOperation(async () => {
+    attempts += 1
+    return attempts === 1
+      ? { error: { code: 'PGRST301', message: 'JWT expired' } }
+      : { data: 'loaded', error: null }
+  }, {
+    refresh: async () => { refreshes += 1; return { data: { session: {} }, error: null } },
+    sleep: async () => {},
+  })
+
+  assert.equal(isJwtAuthError({ code: 'PGRST301', message: 'JWT expired' }), true)
+  assert.equal(result.data, 'loaded')
+  assert.equal(attempts, 2)
+  assert.equal(refreshes, 1)
+})
+
+test('refreshes once when a future JWT remains invalid after bounded retries', async () => {
+  let attempts = 0
+  let refreshes = 0
+  const result = await retryJwtOperation(async () => {
+    attempts += 1
+    return attempts === 1
+      ? { error: { message: 'JWT issued in the future' } }
+      : { data: 'loaded after refresh', error: null }
+  }, {
+    attempts: 1,
+    refresh: async () => { refreshes += 1; return { error: null } },
+    sleep: async () => {},
+  })
+
+  assert.equal(result.data, 'loaded after refresh')
+  assert.equal(attempts, 2)
+  assert.equal(refreshes, 1)
+})
+
+test('does not refresh the session for non-auth data errors', async () => {
+  let refreshes = 0
+  const result = await retryJwtOperation(async () => ({ error: { code: '42501', message: 'permission denied' } }), {
+    refresh: async () => { refreshes += 1; return { error: null } },
+    sleep: async () => {},
+    shouldContinue: () => true,
+  })
+
+  assert.equal(isJwtAuthError(result.error), false)
+  assert.equal(refreshes, 0)
 })
 
 test('normalizes phone and service address from document extraction', () => {

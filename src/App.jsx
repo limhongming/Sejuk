@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
-import { Bell, LogOut, Menu, Search, UserRound, Wifi } from 'lucide-react'
+import { Bell, LogOut, Menu, RefreshCw, Search, TriangleAlert, UserRound, Wifi } from 'lucide-react'
 import { AdminView } from './components/AdminView'
 import { LoginView } from './components/LoginView'
 import { ManagerView } from './components/ManagerView'
@@ -40,6 +40,7 @@ function App() {
   const reviewCount = store.orders.filter((order) => order.status === 'Job Done').length
   const supabaseSyncError = dataMode === 'supabase' && Boolean(store.syncError)
   const supabaseSyncing = dataMode === 'supabase' && ['idle', 'loading'].includes(store.syncStatus)
+  const supabaseInitialSyncing = supabaseSyncing && store.orders.length === 0
   const dataStatus = dataMode === 'supabase' ? supabaseSyncError ? 'Supabase sync issue' : supabaseSyncing ? 'Syncing...' : 'Supabase ready' : 'Local demo'
 
   const accountRole = auth.profile?.role || auth.session?.user?.app_metadata?.role
@@ -166,7 +167,8 @@ function App() {
   if (auth.enabled && auth.loading) return <LoadingView />
   if (auth.enabled && !auth.session) return <LoginView onSignIn={auth.signIn} />
   if (auth.enabled && !['admin', 'technician', 'manager'].includes(accountRole)) return <AccessDenied onSignOut={auth.signOut} />
-  if (supabaseSyncing) return <LoadingView />
+  if (supabaseInitialSyncing) return <LoadingView />
+  if (supabaseSyncError && store.orders.length === 0) return <DataSyncError message={store.syncError} onRetry={store.retrySync} onSignOut={auth.enabled ? auth.signOut : undefined} />
 
   return <div className="min-h-screen lg:flex">
     <Sidebar role={role} activeView={activeView} technician={technician} technicians={store.technicians} reviewCount={reviewCount} onNavigate={setActiveView} onRoleChange={changeRole} onReset={() => notify(store.resetDemo() ? 'Demo data restored.' : 'Reset is disabled while Supabase is connected.')} onSignOut={auth.enabled ? auth.signOut : undefined} demoMode={!auth.enabled} mobileOpen={mobileOpen} onClose={() => setMobileOpen(false)} />
@@ -238,6 +240,7 @@ const HeaderAccountMenu = ({ role, technician, email, onSignOut, onError }) => {
 }
 
 const LoadingView = () => <div className="panel flex min-h-[420px] items-center justify-center text-[12px] font-bold text-[#7b8981]">Loading workspace...</div>
+const DataSyncError = ({ message, onRetry, onSignOut }) => <div className="flex min-h-screen items-center justify-center bg-[#f5f7f3] px-4"><div className="panel w-full max-w-md p-7 text-center"><span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#fff0dc] text-[#a66b22]"><TriangleAlert size={22} /></span><h1 className="mt-4 font-display text-[22px] font-bold text-[#294438]">Operations data could not load</h1><p className="mt-2 text-[12px] leading-5 text-[#78877f]">Your account is signed in, but the secured data request failed. No order totals are being shown until the request succeeds.</p><p className="mt-3 rounded-xl bg-[#f6f8f6] px-3 py-2 text-[10px] leading-4 text-[#7c8981]">{message}</p><div className="mt-5 flex flex-wrap justify-center gap-2"><button type="button" onClick={onRetry} className="primary-button"><RefreshCw size={14} /> Retry data</button>{onSignOut && <button type="button" onClick={onSignOut} className="soft-button"><LogOut size={14} /> Sign out</button>}</div></div></div>
 const AccessDenied = ({ onSignOut }) => <div className="flex min-h-screen items-center justify-center bg-[#f5f7f3] px-4"><div className="panel max-w-md p-7 text-center"><h1 className="font-display text-[22px] font-bold text-[#294438]">Account access is not configured</h1><p className="mt-2 text-[12px] leading-5 text-[#78877f]">This account needs an approved role and profile mapping before it can use the operations workspace.</p><button onClick={onSignOut} className="primary-button mt-5">Sign out</button></div></div>
 
 export default App

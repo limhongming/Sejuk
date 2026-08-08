@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { cloneDemoOrders, TECHNICIANS } from '../data/demoData'
-import { isFutureJwtError, retryFutureJwt } from '../lib/retry'
+import { isJwtAuthError, retryJwtOperation } from '../lib/retry'
 import { getStoredFileUrls } from '../lib/storage'
 import { isSupabaseConfigured, supabase } from '../lib/supabase'
 import { normalizePhone } from '../lib/whatsapp'
@@ -96,6 +96,8 @@ export const useOperationsStore = ({ authEnabled = false, session = null } = {})
   const [technicians, setTechnicians] = useState(TECHNICIANS)
   const [syncError, setSyncError] = useState('')
   const [syncStatus, setSyncStatus] = useState(isSupabaseConfigured ? 'idle' : 'local')
+  const [reloadVersion, setReloadVersion] = useState(0)
+  const loadedUserIdRef = useRef(null)
 
   useEffect(() => {
     if (!isSupabaseConfigured) localStorage.setItem(STORAGE_KEY, JSON.stringify(orders))
@@ -104,6 +106,7 @@ export const useOperationsStore = ({ authEnabled = false, session = null } = {})
   useEffect(() => {
     if (!isSupabaseConfigured || !supabase) return undefined
     if (authEnabled && !session) {
+      loadedUserIdRef.current = null
       setOrders([])
       setTechnicians(TECHNICIANS)
       setSyncError('')
@@ -111,13 +114,14 @@ export const useOperationsStore = ({ authEnabled = false, session = null } = {})
       return undefined
     }
     let active = true
+    const userId = session?.user?.id || null
     setSyncError('')
     setSyncStatus('loading')
-    if (authEnabled) setOrders([])
+    if (authEnabled && loadedUserIdRef.current !== userId) setOrders([])
 
     const loadRemoteOrders = async () => {
       try {
-        const batch = await retryFutureJwt(async () => {
+        const batch = await retryJwtOperation(async () => {
           const data = await Promise.all([
             supabase.from('orders').select('*').order('created_at', { ascending: false }),
             supabase.from('technicians').select('id, name, phone, branch, active').eq('active', true),
@@ -126,8 +130,12 @@ export const useOperationsStore = ({ authEnabled = false, session = null } = {})
             supabase.from('payments').select('*'),
             supabase.from('audit_logs').select('*').order('created_at', { ascending: true }),
           ])
-          return { data, error: data.find((result) => isFutureJwtError(result.error))?.error || null }
-        }, { shouldContinue: () => active })
+          return { data, error: data.find((result) => isJwtAuthError(result.error))?.error || null }
+        }, {
+          refresh: () => supabase.auth.refreshSession(),
+          shouldContinue: () => active,
+        })
+        if (batch.error) throwIfError(batch, 'Could not authenticate data request')
         const results = batch.data
         const labels = ['orders', 'technicians', 'service records', 'file uploads', 'payments', 'audit logs']
         results.forEach((result, index) => throwIfError(result, `Could not load ${labels[index]}`))
@@ -190,6 +198,7 @@ export const useOperationsStore = ({ authEnabled = false, session = null } = {})
             createdAt: event.created_at,
           })),
         )))
+        loadedUserIdRef.current = userId
         setSyncError('')
         setSyncStatus('ready')
       } catch (error) {
@@ -204,7 +213,9 @@ export const useOperationsStore = ({ authEnabled = false, session = null } = {})
 
     void loadRemoteOrders()
     return () => { active = false }
-  }, [authEnabled, session?.access_token])
+  }, [authEnabled, session?.user?.id, reloadVersion])
+
+  const retrySync = () => setReloadVersion((current) => current + 1)
 
   const createOrder = async (form, performedBy = 'Admin') => {
     const assigned = technicians.find((tech) => tech.id === form.assignedTechnicianId)
@@ -430,6 +441,7 @@ export const useOperationsStore = ({ authEnabled = false, session = null } = {})
     technicians,
     syncError,
     syncStatus,
+    retrySync,
     createOrder,
     startJob,
     completeJob,
