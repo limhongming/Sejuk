@@ -1,0 +1,101 @@
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color: #17251f;
+  background: #f5f7f3;
+  font-family: 'DM Sans', ui-sans-serif, system-ui, sans-serif;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  min-width: 320px;
+  min-height: 100vh;
+  margin: 0;
+  background:
+    radial-gradient(circle at 84% 0%, rgba(218, 239, 198, 0.58), transparent 26rem),
+    #f5f7f3;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 3px solid rgba(47, 119, 95, 0.24);
+  outline-offset: 2px;
+}
+
+::selection {
+  background: #cde8d8;
+  color: #15382d;
+}
+
+@layer components {
+  .eyebrow {
+    @apply text-[10px] font-bold uppercase tracking-[0.18em] text-[#809087];
+  }
+
+  .field-label {
+    @apply mb-1.5 block text-[12px] font-bold text-[#53635b];
+  }
+
+  .field-input {
+    @apply w-full rounded-xl border border-[#dfe6df] bg-white px-3.5 py-2.5 text-[13px] text-[#1b2b24] shadow-sm outline-none transition placeholder:text-[#a9b4ad] focus:border-[#4b9677] focus:ring-4 focus:ring-[#dcefe5];
+  }
+
+  .soft-button {
+    @apply inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border border-[#dfe6df] bg-white px-3.5 text-[12px] font-bold text-[#3d5148] transition hover:border-[#bfd5c7] hover:bg-[#f7fbf8] disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  .primary-button {
+    @apply inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-[#1c5b49] px-4 text-[12px] font-bold text-white shadow-[0_8px_20px_rgba(28,91,73,0.18)] transition hover:bg-[#164b3c] disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  .panel {
+    @apply rounded-2xl border border-[#e1e8e1] bg-white shadow-card;
+  }
+}
+
+.scrollbar-thin::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+.scrollbar-thin::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: #c5d2ca;
+}
+
+.drawer-backdrop {
+  animation: fade-in 160ms ease-out;
+}
+
+.drawer-panel {
+  animation: slide-in 220ms ease-out;
+}
+
+@keyframes fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes slide-in {
+  from { transform: translateX(28px); opacity: 0.7; }
+  to { transform: translateX(0); opacity: 1; }
+}
